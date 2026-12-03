@@ -119,10 +119,10 @@ import Footer from '../../components/Footer.astro';
     font-family: var(--font-mono);
     font-size: 13px;
     line-height: 1.5;
-    color: #e0b374;
-    border: 1px solid #6b4a1f;
+    color: var(--warn);
+    border: 1px solid var(--warn-border);
     border-radius: 8px;
-    background: #2a1f14;
+    background: var(--warn-bg);
   }
   .sj-hint {
     margin: 12px 0 0;
@@ -188,13 +188,14 @@ import Footer from '../../components/Footer.astro';
     color: var(--accent);
   }
   .sj-btn:disabled {
-    opacity: 0.45;
-    cursor: default;
+    border-color: var(--border-soft);
+    color: var(--text-faint);
+    cursor: not-allowed;
   }
   .sj-primary {
     background: var(--accent);
     border: none;
-    color: #0d0d0f;
+    color: var(--on-accent);
     padding: 0 22px;
     height: 40px;
     border-radius: 8px;
@@ -204,8 +205,9 @@ import Footer from '../../components/Footer.astro';
     cursor: pointer;
   }
   .sj-primary:disabled {
-    opacity: 0.6;
-    cursor: default;
+    background: var(--bg-card);
+    color: var(--text-faint);
+    cursor: progress;
   }
   .sj-seg-btn:focus-visible,
   .sj-btn:focus-visible,

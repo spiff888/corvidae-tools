@@ -189,7 +189,7 @@ import Footer from '../../components/Footer.astro';
     font-size: 14px;
     line-height: 1.5;
     color: var(--text-muted);
-    border: 1px solid #e0b374;
+    border: 1px solid var(--warn);
     border-radius: 8px;
   }
   .row {
@@ -235,7 +235,7 @@ import Footer from '../../components/Footer.astro';
   .btn-primary {
     background: var(--accent);
     border: none;
-    color: #0d0d0f;
+    color: var(--on-accent);
     padding: 10px 20px;
     border-radius: 8px;
     font-family: var(--font-mono);
@@ -255,7 +255,7 @@ import Footer from '../../components/Footer.astro';
     font-family: var(--font-mono);
     font-size: 13px;
     line-height: 1.5;
-    color: #e0b374;
+    color: var(--warn);
     max-width: 640px;
   }
 
@@ -364,7 +364,7 @@ import Footer from '../../components/Footer.astro';
     font-weight: 700;
   }
   tbody :global(td.over) {
-    color: #e0b374;
+    color: var(--warn);
   }
   tbody :global(tr.no) :global(td:last-child) {
     color: var(--text-dim);

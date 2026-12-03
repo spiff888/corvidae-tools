@@ -62,11 +62,11 @@ import Footer from '../../components/Footer.astro';
         <label for="logo-input" style="display: block; font-family: var(--font-mono); font-size: 13px; color: var(--text-dim); margin-bottom: 8px;">Logo overlay (optional)</label>
         <input type="file" id="logo-input" accept="image/*" style="font-family: var(--font-mono); font-size: 13px; color: var(--text-dim);" />
         <button id="clear-logo-btn" style="display: none; margin-left: 12px; background: transparent; border: 1px solid var(--border); color: var(--text-dim); padding: 6px 12px; border-radius: 8px; font-family: var(--font-mono); font-size: 12px; cursor: pointer;">Remove logo</button>
-        <p id="ec-warning" style="display: none; margin: 8px 0 0; font-size: 13px; color: #e0b374; font-family: var(--font-mono);">A logo covers part of the code &mdash; high error correction is recommended so it still scans.</p>
+        <p id="ec-warning" style="display: none; margin: 8px 0 0; font-size: 13px; color: var(--warn); font-family: var(--font-mono);">A logo covers part of the code &mdash; high error correction is recommended so it still scans.</p>
       </div>
 
       <div style="display: flex; gap: 12px;">
-        <button id="download-png-btn" style="background: var(--accent); border: none; color: #0d0d0f; padding: 10px 20px; border-radius: 8px; font-family: var(--font-mono); font-weight: 700; font-size: 13px; cursor: pointer;">Download PNG</button>
+        <button id="download-png-btn" style="background: var(--accent); border: none; color: var(--on-accent); padding: 10px 20px; border-radius: 8px; font-family: var(--font-mono); font-weight: 700; font-size: 13px; cursor: pointer;">Download PNG</button>
         <button id="download-svg-btn" style="background: transparent; border: 1px solid var(--border); color: var(--text-dim); padding: 10px 20px; border-radius: 8px; font-family: var(--font-mono); font-size: 13px; cursor: pointer;">Download SVG</button>
       </div>
       <p style="margin: -8px 0 0; font-size: 12px; color: var(--text-faint); font-family: var(--font-mono);">SVG export doesn't include the logo overlay.</p>
@@ -74,7 +74,7 @@ import Footer from '../../components/Footer.astro';
 
     <div style="display: flex; align-items: flex-start; justify-content: center; flex: 1; min-width: 280px;">
       <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; display: inline-flex;">
-        <canvas id="qr-canvas" style="width: 320px; height: 320px; max-width: 100%; aspect-ratio: 1; display: block; border-radius: 8px;"></canvas>
+        <canvas id="qr-canvas" role="img" aria-label="Generated QR code preview" style="width: 320px; height: 320px; max-width: 100%; aspect-ratio: 1; display: block; border-radius: 8px;"></canvas>
       </div>
     </div>
   </div>

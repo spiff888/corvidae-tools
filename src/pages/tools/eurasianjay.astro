@@ -145,7 +145,7 @@ import Footer from '../../components/Footer.astro';
   .ej-primary {
     background: var(--accent);
     border: none;
-    color: #0d0d0f;
+    color: var(--on-accent);
     padding: 10px 18px;
     border-radius: 8px;
     font-family: var(--font-mono);
@@ -155,8 +155,10 @@ import Footer from '../../components/Footer.astro';
   }
   .ej-primary:disabled,
   .ej-secondary:disabled {
-    opacity: 0.5;
-    cursor: default;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-faint);
+    cursor: not-allowed;
   }
   .ej-secondary {
     background: transparent;
@@ -181,7 +183,7 @@ import Footer from '../../components/Footer.astro';
     margin: 0;
     font-family: var(--font-mono);
     font-size: 13px;
-    color: #e0b374;
+    color: var(--warn);
   }
   .ej-primary:focus-visible,
   .ej-secondary:focus-visible,

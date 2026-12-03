@@ -17,7 +17,7 @@ import Footer from '../../components/Footer.astro';
     <img src="/jackdaw-mark.webp" alt="" width="220" height="239" style="width: 220px; height: auto; flex-shrink: 0;" />
   </div>
 
-  <div id="safari-warning" style="display: none; background: #2a1f14; border: 1px solid #6b4a1f; border-radius: 12px; padding: 16px 20px; margin-bottom: 24px; font-size: 14px; color: #e0b374; font-family: var(--font-mono);">
+  <div id="safari-warning" style="display: none; background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 12px; padding: 16px 20px; margin-bottom: 24px; font-size: 14px; color: var(--warn); font-family: var(--font-mono);">
     Your browser doesn't support encoding to WebP &mdash; you can still convert <em>from</em> WebP, but converting <em>to</em> WebP will fall back to PNG. Chrome and Firefox support WebP output fully.
   </div>
 
@@ -111,7 +111,7 @@ import Footer from '../../components/Footer.astro';
     width: 56px;
     height: 56px;
     border-radius: 8px;
-    background: #0d0d0f;
+    background: var(--bg);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -143,7 +143,7 @@ import Footer from '../../components/Footer.astro';
     color: var(--accent);
   }
   .jd-info.jd-error {
-    color: #e0b374;
+    color: var(--warn);
     white-space: normal;
   }
   .jd-actions {
@@ -153,7 +153,7 @@ import Footer from '../../components/Footer.astro';
   .jd-dl {
     background: var(--accent);
     border: none;
-    color: #0d0d0f;
+    color: var(--on-accent);
     padding: 9px 16px;
     border-radius: 8px;
     font-family: var(--font-mono);
@@ -164,7 +164,8 @@ import Footer from '../../components/Footer.astro';
     white-space: nowrap;
   }
   .jd-primary:disabled {
-    opacity: 0.6;
+    background: var(--bg-card);
+    color: var(--text-faint);
     cursor: progress;
   }
   .jd-secondary,
@@ -202,7 +203,7 @@ import Footer from '../../components/Footer.astro';
     margin: 0;
     font-family: var(--font-mono);
     font-size: 13px;
-    color: #e0b374;
+    color: var(--warn);
     max-width: 640px;
   }
   @media (max-width: 560px) {
