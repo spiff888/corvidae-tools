@@ -17,6 +17,7 @@ body:
         - Eurasian Jay (OCR)
         - Green Jay (camera storage)
         - Canada Jay (projector throw)
+        - Scrub Jay (redaction)
         - Other
     validations:
       required: true

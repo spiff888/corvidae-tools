@@ -1,0 +1,764 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Footer from '../../components/Footer.astro';
+---
+
+<Layout title="Scrub Jay — redact screenshots and photos — corvidae.tools" description="Cover up passwords, names, faces and other sensitive details in a screenshot or photo, then save a clean copy. Runs entirely in your browser. Nothing is uploaded.">
+  <a href="/" class="back-link">&larr; corvidae.tools</a>
+
+  <div style="display: flex; align-items: center; gap: 40px; flex-wrap: wrap; margin-bottom: 8px;">
+    <div style="flex: 1; min-width: 260px;">
+      <div style="display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px;">
+        <h1 style="font-size: 32px; margin: 0;">Scrub Jay</h1>
+        <span style="font-family: var(--font-mono); font-style: italic; font-size: 14px; color: var(--text-faint);">Aphelocoma californica</span>
+      </div>
+      <p class="tagline" style="margin-top: 8px; margin-bottom: 0;">Cover up passwords, names, faces and other sensitive details in a screenshot or photo, then save a clean copy. Everything happens on your device. The image never leaves your browser.</p>
+    </div>
+    <img src="/scrub-jay-mark.webp" alt="" width="220" height="239" style="width: 220px; height: auto; flex-shrink: 0;" />
+  </div>
+
+  <!-- Start -->
+  <div id="start">
+    <div id="dropzone" role="button" tabindex="0" aria-label="Choose an image to redact" class="sj-drop">
+      <p style="margin: 0 0 8px; font-size: 16px; color: var(--text-muted);">Drop an image here, click to choose one, or paste a screenshot</p>
+      <p style="margin: 0; font-size: 13px; color: var(--text-faint); font-family: var(--font-mono);">JPEG, PNG or WebP &middot; nothing is uploaded, the image only lives in this tab</p>
+      <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp,image/*" style="display: none;" />
+    </div>
+    <p id="load-error" class="sj-warning" role="alert" style="display: none;"></p>
+  </div>
+
+  <!-- Editor -->
+  <div id="editor" style="display: none;">
+    <div class="sj-toolbar" role="group" aria-label="Redaction style">
+      <div>
+        <span class="sj-label" id="mode-label">Style</span>
+        <div class="sj-seg" role="group" aria-labelledby="mode-label">
+          <button type="button" class="sj-seg-btn" data-mode="solid" aria-pressed="true">Solid box</button>
+          <button type="button" class="sj-seg-btn" data-mode="pixelate" aria-pressed="false">Pixelate</button>
+          <button type="button" class="sj-seg-btn" data-mode="blur" aria-pressed="false">Blur</button>
+        </div>
+      </div>
+      <div id="color-wrap">
+        <label class="sj-label" for="color-select">Color</label>
+        <select id="color-select" class="sj-field">
+          <option value="#000000" selected>Black</option>
+          <option value="#ffffff">White</option>
+          <option value="#808080">Gray</option>
+        </select>
+      </div>
+      <div id="strength-wrap" style="display: none;">
+        <label class="sj-label" for="strength">Strength: <span id="strength-val">6</span></label>
+        <input type="range" id="strength" min="1" max="10" value="6" style="width: 160px;" />
+      </div>
+      <div>
+        <span class="sj-label" id="touch-label">Touch</span>
+        <button type="button" id="draw-toggle" class="sj-btn" aria-pressed="true" aria-labelledby="touch-label draw-toggle">Draw</button>
+      </div>
+    </div>
+    <p id="mode-note" class="sj-hint">Solid box covers the pixels completely. Use it for passwords, keys, account numbers and anything else that must not come back.</p>
+
+    <div id="stage" class="sj-stage sj-drawing">
+      <canvas id="cv" aria-label="Your image. Drag across it to cover an area."></canvas>
+      <div id="overlay" class="sj-overlay" aria-hidden="true"></div>
+    </div>
+    <p class="sj-hint" style="margin-top: 8px;">Drag across the image to cover an area. Click a box to select it. On a phone, switch Touch to Scroll to move the page, then back to Draw.</p>
+
+    <div class="sj-actions">
+      <button type="button" id="undo-btn" class="sj-btn">Undo</button>
+      <button type="button" id="remove-btn" class="sj-btn" disabled>Remove selected</button>
+      <button type="button" id="clear-btn" class="sj-btn">Clear all boxes</button>
+      <button type="button" id="new-btn" class="sj-btn">New image</button>
+    </div>
+    <p id="status" class="sj-status" role="status"></p>
+
+    <h2 class="sj-h2">Save</h2>
+    <div class="sj-toolbar">
+      <div>
+        <label class="sj-label" for="format-select">Format</label>
+        <select id="format-select" class="sj-field">
+          <option value="image/png" selected>PNG (best for screenshots)</option>
+          <option value="image/jpeg">JPEG</option>
+          <option value="image/webp" id="webp-option">WebP</option>
+        </select>
+      </div>
+      <div id="quality-wrap" style="display: none;">
+        <label class="sj-label" for="quality">Quality: <span id="quality-val">92</span>%</label>
+        <input type="range" id="quality" min="40" max="100" value="92" style="width: 160px;" />
+      </div>
+      <button type="button" id="download-btn" class="sj-primary">Download</button>
+      <button type="button" id="copy-btn" class="sj-btn" style="display: none;">Copy image</button>
+    </div>
+    <p class="sj-hint">The saved image is built from the pixels you see, so there is nothing hidden underneath the boxes. Camera details, GPS location and other metadata are not carried over. Check the result before you share it, zoomed in, in case something was missed.</p>
+    <p class="sj-warning" style="margin-top: 12px;">Pixelate and blur can sometimes be partly reversed, especially on small or sharp text. For anything secret, use Solid box.</p>
+  </div>
+
+  <Footer />
+</Layout>
+
+<style>
+  .sj-drop {
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    padding: 48px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+    margin: 24px 0;
+  }
+  .sj-drop:hover,
+  .sj-drop.sj-over,
+  .sj-drop:focus-visible {
+    border-color: var(--accent);
+    background: var(--bg-card);
+    outline: none;
+  }
+  .sj-warning {
+    margin: 0;
+    padding: 12px 16px;
+    max-width: 640px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.5;
+    color: #e0b374;
+    border: 1px solid #6b4a1f;
+    border-radius: 8px;
+    background: #2a1f14;
+  }
+  .sj-hint {
+    margin: 12px 0 0;
+    max-width: 640px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-dim);
+  }
+  .sj-h2 {
+    font-size: 20px;
+    margin: 36px 0 12px;
+  }
+  .sj-toolbar {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    margin: 24px 0 0;
+  }
+  .sj-label {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+  .sj-field {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    height: 40px;
+    max-width: 100%;
+  }
+  .sj-seg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .sj-seg-btn,
+  .sj-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0 16px;
+    height: 40px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .sj-seg-btn[aria-pressed='true'],
+  .sj-btn[aria-pressed='true'] {
+    background: var(--bg-card);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .sj-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .sj-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .sj-primary {
+    background: var(--accent);
+    border: none;
+    color: #0d0d0f;
+    padding: 0 22px;
+    height: 40px;
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .sj-primary:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .sj-seg-btn:focus-visible,
+  .sj-btn:focus-visible,
+  .sj-primary:focus-visible,
+  .sj-field:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .sj-stage {
+    position: relative;
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin: 20px 0 0;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    line-height: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: crosshair;
+  }
+  .sj-stage.sj-drawing {
+    touch-action: none;
+  }
+  #cv {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+  .sj-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  /* boxes are created from script, so they need :global */
+  .sj-overlay :global(.sj-box) {
+    position: absolute;
+    box-sizing: border-box;
+    outline: 1px dashed rgba(255, 255, 255, 0.85);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+  }
+  .sj-overlay :global(.sj-box.sj-sel) {
+    outline: 2px solid var(--accent);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7);
+  }
+  .sj-overlay :global(.sj-draft) {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px dashed var(--accent);
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .sj-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 20px 0 0;
+  }
+  .sj-status {
+    margin: 12px 0 0;
+    min-height: 20px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+</style>
+
+<script>
+  import { downloadFile, safeFilename } from '../../lib/exportHelpers';
+
+  type Mode = 'solid' | 'pixelate' | 'blur';
+  interface Box {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    mode: Mode;
+    color: string; // solid only
+    amount: number; // pixelate block size or blur radius, in image pixels
+  }
+
+  const MAX_PIXELS = 120_000_000;
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+  const start = $<HTMLDivElement>('start');
+  const dropzone = $<HTMLDivElement>('dropzone');
+  const fileInput = $<HTMLInputElement>('file-input');
+  const loadError = $<HTMLParagraphElement>('load-error');
+  const editor = $<HTMLDivElement>('editor');
+  const stage = $<HTMLDivElement>('stage');
+  const cv = $<HTMLCanvasElement>('cv');
+  const overlay = $<HTMLDivElement>('overlay');
+  const statusEl = $<HTMLParagraphElement>('status');
+  const modeNote = $<HTMLParagraphElement>('mode-note');
+  const colorWrap = $<HTMLDivElement>('color-wrap');
+  const colorSelect = $<HTMLSelectElement>('color-select');
+  const strengthWrap = $<HTMLDivElement>('strength-wrap');
+  const strength = $<HTMLInputElement>('strength');
+  const strengthVal = $<HTMLSpanElement>('strength-val');
+  const drawToggle = $<HTMLButtonElement>('draw-toggle');
+  const undoBtn = $<HTMLButtonElement>('undo-btn');
+  const removeBtn = $<HTMLButtonElement>('remove-btn');
+  const clearBtn = $<HTMLButtonElement>('clear-btn');
+  const newBtn = $<HTMLButtonElement>('new-btn');
+  const formatSelect = $<HTMLSelectElement>('format-select');
+  const qualityWrap = $<HTMLDivElement>('quality-wrap');
+  const quality = $<HTMLInputElement>('quality');
+  const qualityVal = $<HTMLSpanElement>('quality-val');
+  const downloadBtn = $<HTMLButtonElement>('download-btn');
+  const copyBtn = $<HTMLButtonElement>('copy-btn');
+  const webpOption = $<HTMLOptionElement>('webp-option');
+  const modeButtons = [...document.querySelectorAll<HTMLButtonElement>('.sj-seg-btn')];
+
+  const ctx = cv.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+
+  let source: CanvasImageSource | null = null;
+  let imgW = 0;
+  let imgH = 0;
+  let fileName = 'image';
+  let boxes: Box[] = [];
+  let selected = -1;
+  let mode: Mode = 'solid';
+
+  const MODE_NOTES: Record<Mode, string> = {
+    solid: 'Solid box covers the pixels completely. Use it for passwords, keys, account numbers and anything else that must not come back.',
+    pixelate: 'Pixelate turns the area into coarse blocks. Fine for faces and logos. Not secure for small text, so use a higher strength or Solid box.',
+    blur: 'Blur smooths the area. Fine for faces and backgrounds. Not secure for small text, so use a higher strength or Solid box.'
+  };
+
+  // ---------- Effects ----------
+  function pixelate(x: number, y: number, w: number, h: number, block: number) {
+    const img = ctx.getImageData(x, y, w, h);
+    const d = img.data;
+    for (let by = 0; by < h; by += block) {
+      for (let bx = 0; bx < w; bx += block) {
+        const bw = Math.min(block, w - bx);
+        const bh = Math.min(block, h - by);
+        let r = 0, g = 0, b = 0, a = 0;
+        for (let yy = by; yy < by + bh; yy++) {
+          for (let xx = bx; xx < bx + bw; xx++) {
+            const i = (yy * w + xx) * 4;
+            r += d[i]; g += d[i + 1]; b += d[i + 2]; a += d[i + 3];
+          }
+        }
+        const n = bw * bh;
+        r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n); a = Math.round(a / n);
+        for (let yy = by; yy < by + bh; yy++) {
+          for (let xx = bx; xx < bx + bw; xx++) {
+            const i = (yy * w + xx) * 4;
+            d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = a;
+          }
+        }
+      }
+    }
+    ctx.putImageData(img, x, y);
+  }
+
+  // One pass of a running-sum box blur along rows or columns. Pixels beyond the box edge repeat the edge,
+  // so nothing from outside the box is pulled in.
+  function boxPass(src: Uint8ClampedArray, dst: Uint8ClampedArray, w: number, h: number, r: number, horizontal: boolean) {
+    const len = horizontal ? w : h;
+    const lines = horizontal ? h : w;
+    const step = horizontal ? 4 : w * 4;
+    const lineStep = horizontal ? w * 4 : 4;
+    const div = 2 * r + 1;
+    for (let l = 0; l < lines; l++) {
+      const base = l * lineStep;
+      for (let c = 0; c < 4; c++) {
+        let sum = 0;
+        for (let k = -r; k <= r; k++) sum += src[base + Math.min(len - 1, Math.max(0, k)) * step + c];
+        for (let i = 0; i < len; i++) {
+          dst[base + i * step + c] = sum / div;
+          sum += src[base + Math.min(len - 1, i + r + 1) * step + c] - src[base + Math.max(0, i - r) * step + c];
+        }
+      }
+    }
+  }
+
+  function blur(x: number, y: number, w: number, h: number, radius: number) {
+    const img = ctx.getImageData(x, y, w, h);
+    let a = img.data;
+    let b = new Uint8ClampedArray(a.length);
+    for (let pass = 0; pass < 3; pass++) {
+      boxPass(a, b, w, h, radius, true);
+      boxPass(b, a, w, h, radius, false);
+    }
+    ctx.putImageData(img, x, y);
+  }
+
+  function applyBox(bx: Box) {
+    if (bx.mode === 'solid') {
+      ctx.fillStyle = bx.color;
+      ctx.fillRect(bx.x, bx.y, bx.w, bx.h);
+    } else if (bx.mode === 'pixelate') {
+      pixelate(bx.x, bx.y, bx.w, bx.h, Math.max(2, bx.amount));
+    } else {
+      blur(bx.x, bx.y, bx.w, bx.h, Math.max(2, bx.amount));
+    }
+  }
+
+  function render() {
+    if (!source) return;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, imgW, imgH);
+    ctx.drawImage(source, 0, 0, imgW, imgH);
+    for (const bx of boxes) applyBox(bx);
+    drawOverlay();
+    updateButtons();
+  }
+
+  function drawOverlay() {
+    overlay.textContent = '';
+    boxes.forEach((bx, i) => {
+      const el = document.createElement('div');
+      el.className = 'sj-box' + (i === selected ? ' sj-sel' : '');
+      el.style.left = `${(bx.x / imgW) * 100}%`;
+      el.style.top = `${(bx.y / imgH) * 100}%`;
+      el.style.width = `${(bx.w / imgW) * 100}%`;
+      el.style.height = `${(bx.h / imgH) * 100}%`;
+      overlay.appendChild(el);
+    });
+  }
+
+  function say(msg: string) {
+    statusEl.textContent = msg;
+  }
+  function updateButtons() {
+    undoBtn.disabled = boxes.length === 0;
+    clearBtn.disabled = boxes.length === 0;
+    removeBtn.disabled = selected < 0;
+    say(`${imgW} x ${imgH} px, ${boxes.length} box${boxes.length === 1 ? '' : 'es'}`);
+  }
+
+  // ---------- Controls ----------
+  function setMode(m: Mode) {
+    mode = m;
+    modeButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
+    colorWrap.style.display = m === 'solid' ? '' : 'none';
+    strengthWrap.style.display = m === 'solid' ? 'none' : '';
+    modeNote.textContent = MODE_NOTES[m];
+  }
+  modeButtons.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode as Mode)));
+  strength.addEventListener('input', () => (strengthVal.textContent = strength.value));
+  quality.addEventListener('input', () => (qualityVal.textContent = quality.value));
+  formatSelect.addEventListener('change', () => {
+    qualityWrap.style.display = formatSelect.value === 'image/png' ? 'none' : '';
+  });
+
+  drawToggle.addEventListener('click', () => {
+    const on = drawToggle.getAttribute('aria-pressed') !== 'true';
+    drawToggle.setAttribute('aria-pressed', String(on));
+    drawToggle.textContent = on ? 'Draw' : 'Scroll';
+    stage.classList.toggle('sj-drawing', on);
+  });
+
+  function amountFor(m: Mode): number {
+    const s = Number(strength.value);
+    const longest = Math.max(imgW, imgH);
+    return m === 'pixelate' ? Math.max(6, Math.round((longest * s) / 250)) : Math.max(6, Math.round((longest * s) / 200));
+  }
+
+  undoBtn.addEventListener('click', undo);
+  function undo() {
+    if (!boxes.length) return;
+    boxes.pop();
+    if (selected >= boxes.length) selected = -1;
+    render();
+  }
+  function removeSelected() {
+    if (selected < 0) return;
+    boxes.splice(selected, 1);
+    selected = -1;
+    render();
+  }
+  removeBtn.addEventListener('click', removeSelected);
+  clearBtn.addEventListener('click', () => {
+    boxes = [];
+    selected = -1;
+    render();
+  });
+
+  let newArmed = 0;
+  newBtn.addEventListener('click', () => {
+    if (boxes.length && Date.now() - newArmed > 4000) {
+      newArmed = Date.now();
+      say('You have unsaved boxes. Click New image again to discard them.');
+      return;
+    }
+    resetToStart();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (editor.style.display === 'none') return;
+    const t = e.target as HTMLElement;
+    if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      undo();
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected >= 0) {
+      e.preventDefault();
+      removeSelected();
+    } else if (e.key === 'Escape' && selected >= 0) {
+      selected = -1;
+      drawOverlay();
+      updateButtons();
+    }
+  });
+
+  // ---------- Drawing ----------
+  let drag: { x0: number; y0: number; cx0: number; cy0: number; draft: HTMLDivElement; pid: number } | null = null;
+
+  function toImage(e: PointerEvent) {
+    const r = cv.getBoundingClientRect();
+    const sx = imgW / r.width;
+    const sy = imgH / r.height;
+    return {
+      x: Math.min(imgW, Math.max(0, (e.clientX - r.left) * sx)),
+      y: Math.min(imgH, Math.max(0, (e.clientY - r.top) * sy))
+    };
+  }
+
+  stage.addEventListener('pointerdown', (e) => {
+    if (!source || e.button !== 0 || drag) return;
+    if (drawToggle.getAttribute('aria-pressed') !== 'true' && e.pointerType === 'touch') return;
+    const p = toImage(e);
+    const draft = document.createElement('div');
+    draft.className = 'sj-draft';
+    overlay.appendChild(draft);
+    drag = { x0: p.x, y0: p.y, cx0: e.clientX, cy0: e.clientY, draft, pid: e.pointerId };
+    stage.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  stage.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    const p = toImage(e);
+    const x = Math.min(drag.x0, p.x);
+    const y = Math.min(drag.y0, p.y);
+    const w = Math.abs(p.x - drag.x0);
+    const h = Math.abs(p.y - drag.y0);
+    const s = drag.draft.style;
+    s.left = `${(x / imgW) * 100}%`;
+    s.top = `${(y / imgH) * 100}%`;
+    s.width = `${(w / imgW) * 100}%`;
+    s.height = `${(h / imgH) * 100}%`;
+  });
+
+  function endDrag(e: PointerEvent, cancelled: boolean) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    const d = drag;
+    drag = null;
+    d.draft.remove();
+    if (cancelled) return;
+    const p = toImage(e);
+    const movedCss = Math.hypot(e.clientX - d.cx0, e.clientY - d.cy0);
+    if (movedCss < 5) {
+      // a click: select the topmost box under the pointer, or clear the selection
+      let hit = -1;
+      for (let i = boxes.length - 1; i >= 0; i--) {
+        const b = boxes[i];
+        if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
+          hit = i;
+          break;
+        }
+      }
+      selected = hit;
+      drawOverlay();
+      updateButtons();
+      return;
+    }
+    const x = Math.round(Math.min(d.x0, p.x));
+    const y = Math.round(Math.min(d.y0, p.y));
+    const w = Math.round(Math.abs(p.x - d.x0));
+    const h = Math.round(Math.abs(p.y - d.y0));
+    if (w < 2 || h < 2) return;
+    boxes.push({ x, y, w, h, mode, color: colorSelect.value, amount: mode === 'solid' ? 0 : amountFor(mode) });
+    selected = boxes.length - 1;
+    render();
+  }
+  stage.addEventListener('pointerup', (e) => endDrag(e, false));
+  stage.addEventListener('pointercancel', (e) => endDrag(e, true));
+
+  // ---------- Loading ----------
+  function showError(msg: string) {
+    loadError.textContent = msg;
+    loadError.style.display = msg ? 'block' : 'none';
+  }
+
+  async function decode(file: File): Promise<{ src: CanvasImageSource; w: number; h: number }> {
+    if ('createImageBitmap' in window) {
+      try {
+        const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+        return { src: bmp, w: bmp.width, h: bmp.height };
+      } catch {
+        /* fall through to <img> */
+      }
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return { src: img, w: img.naturalWidth, h: img.naturalHeight };
+    } finally {
+      // the decoded image stays usable after the URL is released
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+
+  async function loadFile(file: File) {
+    showError('');
+    if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp)$/i.test(file.name)) {
+      showError('That file is not an image. Choose a JPEG, PNG or WebP.');
+      return;
+    }
+    try {
+      const d = await decode(file);
+      if (!d.w || !d.h) throw new Error('empty');
+      if (d.w * d.h > MAX_PIXELS) {
+        showError('That image is too large for the browser to edit (over 120 megapixels). Make it smaller in Jackdaw first, then bring it back here.');
+        return;
+      }
+      if (source && 'close' in source) (source as ImageBitmap).close();
+      source = d.src;
+      imgW = d.w;
+      imgH = d.h;
+      cv.width = imgW;
+      cv.height = imgH;
+      boxes = [];
+      selected = -1;
+      fileName = file.name.replace(/\.[^.]+$/, '') || 'image';
+      start.style.display = 'none';
+      editor.style.display = '';
+      render();
+      say(`${imgW} x ${imgH} px, 0 boxes. Drag across the image to cover an area.`);
+      stage.scrollIntoView({ block: 'nearest' });
+    } catch {
+      showError('That image could not be opened. iPhone HEIC photos need converting first: use Jackdaw to turn them into JPEG, then bring the JPEG here.');
+    }
+  }
+
+  function resetToStart() {
+    if (source && 'close' in source) (source as ImageBitmap).close();
+    source = null;
+    boxes = [];
+    selected = -1;
+    cv.width = 1;
+    cv.height = 1;
+    editor.style.display = 'none';
+    start.style.display = '';
+    fileInput.value = '';
+    showError('');
+  }
+
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files?.[0];
+    if (f) loadFile(f);
+  });
+  ['dragenter', 'dragover'].forEach((t) =>
+    dropzone.addEventListener(t, (e) => {
+      e.preventDefault();
+      dropzone.classList.add('sj-over');
+    })
+  );
+  ['dragleave', 'drop'].forEach((t) => dropzone.addEventListener(t, () => dropzone.classList.remove('sj-over')));
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const f = e.dataTransfer?.files?.[0];
+    if (f) loadFile(f);
+  });
+  document.addEventListener('paste', (e) => {
+    const files = e.clipboardData?.files;
+    const f = files && [...files].find((x) => x.type.startsWith('image/'));
+    if (f) {
+      e.preventDefault();
+      loadFile(f);
+    }
+  });
+
+  // ---------- Saving ----------
+  function canvasBlob(canvas: HTMLCanvasElement, type: string, q?: number): Promise<Blob | null> {
+    return new Promise((res) => canvas.toBlob(res, type, q));
+  }
+
+  async function makeBlob(type: string): Promise<Blob | null> {
+    const q = Number(quality.value) / 100;
+    if (type === 'image/jpeg') {
+      // JPEG has no transparency, so put the image on white first
+      const flat = document.createElement('canvas');
+      flat.width = imgW;
+      flat.height = imgH;
+      const c = flat.getContext('2d') as CanvasRenderingContext2D;
+      c.fillStyle = '#ffffff';
+      c.fillRect(0, 0, imgW, imgH);
+      c.drawImage(cv, 0, 0);
+      return canvasBlob(flat, type, q);
+    }
+    return canvasBlob(cv, type, type === 'image/png' ? undefined : q);
+  }
+
+  const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+
+  downloadBtn.addEventListener('click', async () => {
+    if (!source) return;
+    const label = downloadBtn.textContent;
+    downloadBtn.disabled = true;
+    downloadBtn.textContent = 'Saving...';
+    try {
+      const type = formatSelect.value;
+      const blob = await makeBlob(type);
+      if (!blob || blob.type !== type) throw new Error('encode');
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      downloadFile(buf, `${safeFilename(fileName, 'image')}-redacted.${EXT[type]}`, type);
+      say(`Saved. ${boxes.length} box${boxes.length === 1 ? '' : 'es'} applied.`);
+    } catch {
+      say('The image could not be saved in that format. Try PNG.');
+    } finally {
+      downloadBtn.disabled = false;
+      downloadBtn.textContent = label;
+    }
+  });
+
+  if (navigator.clipboard && 'ClipboardItem' in window) {
+    copyBtn.style.display = '';
+    copyBtn.addEventListener('click', async () => {
+      if (!source) return;
+      try {
+        const blob = await makeBlob('image/png');
+        if (!blob) throw new Error('encode');
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        say('Copied to the clipboard as a PNG.');
+      } catch {
+        say('The browser would not copy the image. Use Download instead.');
+      }
+    });
+  }
+
+  // hide WebP if this browser cannot write it
+  (async () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 1;
+    const b = await canvasBlob(c, 'image/webp', 0.8);
+    if (!b || b.type !== 'image/webp') webpOption.remove();
+  })();
+
+  setMode('solid');
+</script>

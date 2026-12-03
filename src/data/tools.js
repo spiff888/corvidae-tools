@@ -81,5 +81,13 @@ export const tools = [
     description: 'Projector throw distance and lens calculator: the throw ratio a screen needs, or where to mount for a lens.',
     status: 'beta',
     href: '/tools/canadajay'
+  },
+  {
+    slug: 'scrubjay',
+    name: 'Scrub Jay',
+    latin: 'Aphelocoma californica',
+    description: 'Redact screenshots and photos: cover up passwords, names and faces with a solid box, pixelate or blur, then save a clean copy.',
+    status: 'beta',
+    href: '/tools/scrubjay'
   }
 ];
