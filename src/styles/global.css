@@ -11,6 +11,7 @@
   --text-dim: #8d8d95;
   --text-faint: #6f6f78;
   --accent: #4a7fd6;
+  --scrim: rgba(0, 0, 0, 0.7);
   --on-accent: #0d0d0f;
   --warn: #e0b374;
   --warn-bg: #2a1f14;

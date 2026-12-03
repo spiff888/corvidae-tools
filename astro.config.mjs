@@ -51,6 +51,12 @@ export default defineConfig({
             options: { cacheName: 'ocr-engine', expiration: { maxEntries: 8 } }
           },
           {
+            // PDF page previews for Nutcracker (about 2 MB, from /vendor/pdfjs/): downloaded when someone first adds a PDF, then kept for offline use
+            urlPattern: ({ url }) => url.origin === self.location.origin && url.pathname.startsWith('/vendor/pdfjs/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'pdf-previews', expiration: { maxEntries: 30 } }
+          },
+          {
             // PNG optimizer worker (about 65 KB): fetched when a PNG is optimized, then kept for offline use
             urlPattern: ({ url }) => url.origin === self.location.origin && url.pathname.startsWith('/vendor/png/'),
             handler: 'StaleWhileRevalidate',

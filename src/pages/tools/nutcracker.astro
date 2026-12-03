@@ -34,15 +34,83 @@ import Footer from '../../components/Footer.astro';
       </div>
     </div>
 
-    <p style="margin: 0; font-size: 13px; color: var(--text-faint); font-family: var(--font-mono);">Drag a row to reorder. Click &times; to drop a page &mdash; that's your "split."</p>
+    <p style="margin: 0; font-size: 13px; color: var(--text-faint); font-family: var(--font-mono);">Drag a row to reorder. Click &times; to drop a page &mdash; that's your "split." Click a preview to see the page larger.</p>
 
     <ul id="page-list" style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px;"></ul>
   </div>
 
   <div id="status-msg" style="display: none; font-family: var(--font-mono); font-size: 14px; margin-bottom: 32px;"></div>
 
+  <dialog id="preview-dialog" class="np-dialog" aria-label="Page preview">
+    <div class="np-dialog-head">
+      <span id="preview-title" class="np-dialog-title"></span>
+      <button type="button" id="preview-close" class="np-dialog-close">Close</button>
+    </div>
+    <div id="preview-host" class="np-dialog-host"></div>
+    <p id="preview-msg" class="np-dialog-msg" role="status"></p>
+  </dialog>
+
   <Footer />
 </Layout>
+
+<style>
+  .np-dialog {
+    background: var(--bg-card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    width: calc(100% - 24px);
+    max-width: 760px;
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+  }
+  .np-dialog::backdrop {
+    background: var(--scrim);
+  }
+  .np-dialog-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .np-dialog-title {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .np-dialog-close {
+    flex-shrink: 0;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .np-dialog-close:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .np-dialog-host {
+    display: flex;
+    justify-content: center;
+  }
+  .np-dialog-msg {
+    margin: 12px 0 0;
+    min-height: 20px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-dim);
+    text-align: center;
+  }
+</style>
 
 <script>
   import { PDFDocument } from 'pdf-lib';
@@ -72,10 +140,191 @@ import Footer from '../../components/Footer.astro';
   const downloadBtn = document.getElementById('download-btn') as HTMLButtonElement;
   const statusMsg = document.getElementById('status-msg') as HTMLDivElement;
 
+  const previewDialog = document.getElementById('preview-dialog') as HTMLDialogElement;
+  const previewTitle = document.getElementById('preview-title') as HTMLSpanElement;
+  const previewClose = document.getElementById('preview-close') as HTMLButtonElement;
+  const previewHost = document.getElementById('preview-host') as HTMLDivElement;
+  const previewMsg = document.getElementById('preview-msg') as HTMLParagraphElement;
+
   let sources: SourceFile[] = [];
   let pages: PageRef[] = [];
   let nextSourceId = 1;
   let dragFromIndex: number | null = null;
+
+  // ---------- Page previews (pdf.js, loaded only when a PDF is added) ----------
+  // Previews are only a picture. If pdf.js can't load or a page won't draw, the page still merges normally.
+  const PDFJS_BASE = '/vendor/pdfjs';
+  const THUMB_W = 72; // CSS px
+  const THUMB_H = 93;
+  let pdfjsPromise: Promise<any> | null = null;
+  let previewsUnavailable = false;
+  const pdfDocs = new Map<number, Promise<any>>();
+  const thumbUrls = new Map<string, string>();
+  const triggers = new WeakMap<Element, () => void>();
+  let epoch = 0; // bumped on Clear all so late renders are dropped
+  let thumbChain: Promise<void> = Promise.resolve();
+  let previewToken = 0;
+
+  const observer: IntersectionObserver | null =
+    'IntersectionObserver' in window
+      ? new IntersectionObserver(
+          (entries) => {
+            for (const e of entries) {
+              if (!e.isIntersecting) continue;
+              observer?.unobserve(e.target);
+              triggers.get(e.target)?.();
+            }
+          },
+          { rootMargin: '200px' }
+        )
+      : null;
+
+  function loadPdfjs(): Promise<any> {
+    if (!pdfjsPromise) {
+      pdfjsPromise = import(/* @vite-ignore */ `${PDFJS_BASE}/pdf.min.mjs`).then((m) => {
+        m.GlobalWorkerOptions.workerSrc = `${PDFJS_BASE}/pdf.worker.min.mjs`;
+        return m;
+      });
+      pdfjsPromise.catch(() => {
+        if (!previewsUnavailable) {
+          previewsUnavailable = true;
+          showStatus('Page previews are not available in this browser. You can still merge and reorder.');
+        }
+      });
+    }
+    return pdfjsPromise;
+  }
+
+  function getPdfDoc(sourceId: number): Promise<any> {
+    let doc = pdfDocs.get(sourceId);
+    if (!doc) {
+      const src = sources.find((s) => s.id === sourceId);
+      if (!src) return Promise.reject(new Error('source removed'));
+      doc = loadPdfjs().then(
+        (m) =>
+          m.getDocument({
+            data: new Uint8Array(src.bytes.slice(0)), // pdf.js takes ownership of what it is given, so give it a copy
+            wasmUrl: `${PDFJS_BASE}/wasm/`,
+            standardFontDataUrl: `${PDFJS_BASE}/standard_fonts/`,
+            isEvalSupported: false,
+            enableXfa: false
+          }).promise
+      );
+      pdfDocs.set(sourceId, doc);
+    }
+    return doc;
+  }
+
+  async function renderPage(p: PageRef, cssWidth: number, canvas: HTMLCanvasElement) {
+    const doc = await getPdfDoc(p.sourceId);
+    const page = await doc.getPage(p.pageIndex + 1);
+    try {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const base = page.getViewport({ scale: 1 });
+      const scale = Math.min((cssWidth * dpr) / base.width, 4096 / base.height);
+      const viewport = page.getViewport({ scale });
+      canvas.width = Math.max(1, Math.ceil(viewport.width));
+      canvas.height = Math.max(1, Math.ceil(viewport.height));
+      await page.render({ canvasContext: canvas.getContext('2d') as CanvasRenderingContext2D, viewport, canvas }).promise;
+    } finally {
+      page.cleanup();
+    }
+  }
+
+  function requestThumb(p: PageRef, img: HTMLImageElement, box: HTMLElement) {
+    const myEpoch = epoch;
+    thumbChain = thumbChain.then(async () => {
+      if (myEpoch !== epoch) return;
+      const cached = thumbUrls.get(p.key);
+      if (cached) {
+        img.src = cached;
+        box.dataset.ready = '1';
+        return;
+      }
+      try {
+        const c = document.createElement('canvas');
+        await renderPage(p, THUMB_W, c);
+        const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, 'image/jpeg', 0.82));
+        if (!blob || myEpoch !== epoch) return;
+        const url = URL.createObjectURL(blob);
+        thumbUrls.set(p.key, url);
+        img.src = url;
+        box.dataset.ready = '1';
+      } catch {
+        if (myEpoch === epoch) box.textContent = 'no preview';
+      }
+    });
+  }
+
+  function makeThumb(p: PageRef): HTMLButtonElement {
+    const box = document.createElement('button');
+    box.type = 'button';
+    box.draggable = false;
+    box.setAttribute('aria-label', `Preview ${p.sourceName}, page ${p.pageNumber}`);
+    box.style.cssText = `flex-shrink: 0; width: ${THUMB_W}px; min-height: ${THUMB_H}px; padding: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text-faint); font-family: var(--font-mono); font-size: 11px; cursor: zoom-in; overflow: hidden;`;
+    const img = document.createElement('img');
+    img.alt = '';
+    img.draggable = false;
+    img.style.cssText = 'display: block; width: 100%; height: auto; background: #fff;';
+    const cached = thumbUrls.get(p.key);
+    if (cached) {
+      img.src = cached;
+      box.append(img);
+    } else {
+      img.addEventListener('load', () => {
+        box.textContent = '';
+        box.append(img);
+      });
+      const go = () => requestThumb(p, img, box);
+      if (observer) {
+        triggers.set(box, go);
+        observer.observe(box);
+      } else {
+        go();
+      }
+    }
+    box.addEventListener('click', () => openPreview(p));
+    return box;
+  }
+
+  async function openPreview(p: PageRef) {
+    const token = ++previewToken;
+    previewTitle.textContent = `${p.sourceName} — page ${p.pageNumber}`;
+    previewMsg.textContent = 'Loading…';
+    previewHost.textContent = '';
+    if (!previewDialog.open) previewDialog.showModal();
+    try {
+      const c = document.createElement('canvas');
+      c.style.cssText = 'display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 140px); background: #fff; border-radius: 4px;';
+      await renderPage(p, Math.min(720, window.innerWidth - 56), c);
+      if (token !== previewToken) return;
+      previewHost.replaceChildren(c);
+      previewMsg.textContent = '';
+    } catch {
+      if (token === previewToken) previewMsg.textContent = 'This page can’t be previewed. It will still be included in the PDF.';
+    }
+  }
+
+  previewClose.addEventListener('click', () => previewDialog.close());
+  previewDialog.addEventListener('click', (e) => {
+    if (e.target !== previewDialog) return;
+    const r = previewDialog.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) previewDialog.close();
+  });
+  previewDialog.addEventListener('close', () => {
+    previewToken++;
+    previewHost.textContent = '';
+    previewMsg.textContent = '';
+  });
+
+  function releasePreviews() {
+    epoch++;
+    previewToken++;
+    thumbUrls.forEach((u) => URL.revokeObjectURL(u));
+    thumbUrls.clear();
+    pdfDocs.forEach((d) => d.then((doc) => doc.destroy()).catch(() => {}));
+    pdfDocs.clear();
+  }
 
   function showStatus(text: string, isError = false) {
     statusMsg.textContent = text;
@@ -92,12 +341,13 @@ import Footer from '../../components/Footer.astro';
   function renderList() {
     pageCountEl.textContent = `${pages.length} page${pages.length === 1 ? '' : 's'} from ${sources.length} file${sources.length === 1 ? '' : 's'}`;
     pageListEl.innerHTML = '';
+    observer?.disconnect();
 
     pages.forEach((p, index) => {
       const li = document.createElement('li');
       li.draggable = true;
       li.dataset.index = String(index);
-      li.style.cssText = 'display: flex; align-items: center; gap: 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px; cursor: grab; font-family: var(--font-mono); font-size: 14px;';
+      li.style.cssText = 'display: flex; align-items: center; gap: 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px; cursor: grab; touch-action: manipulation; font-family: var(--font-mono); font-size: 14px;';
 
       const handle = document.createElement('span');
       handle.textContent = '⠿';
@@ -112,12 +362,17 @@ import Footer from '../../components/Footer.astro';
       removeBtn.setAttribute('aria-label', 'Remove page');
       removeBtn.style.cssText = 'background: transparent; border: none; color: var(--text-faint); font-size: 20px; line-height: 1; cursor: pointer; flex-shrink: 0; padding: 0 4px;';
       removeBtn.addEventListener('click', () => {
+        const url = thumbUrls.get(p.key);
+        if (url) {
+          URL.revokeObjectURL(url);
+          thumbUrls.delete(p.key);
+        }
         pages.splice(index, 1);
         renderList();
         updateEmptyState();
       });
 
-      li.append(handle, label, removeBtn);
+      li.append(handle, makeThumb(p), label, removeBtn);
 
       li.addEventListener('dragstart', () => {
         dragFromIndex = index;
@@ -185,6 +440,7 @@ import Footer from '../../components/Footer.astro';
   });
 
   clearBtn.addEventListener('click', () => {
+    releasePreviews();
     sources = [];
     pages = [];
     statusMsg.style.display = 'none';
