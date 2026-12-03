@@ -21,6 +21,9 @@
   "overrides": {
     "@vite-pwa/astro": {
       "astro": "$astro"
-    }
+    },
+    "fast-uri": "^3.1.9",
+    "terser": "^5.51.4",
+    "serialize-javascript": "^7.1.3"
   }
 }
