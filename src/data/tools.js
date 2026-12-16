@@ -75,6 +75,14 @@ export const tools = [
     href: '/tools/greenjay'
   },
   {
+    slug: 'yellowbilledmagpie',
+    name: 'Yellow-billed Magpie',
+    latin: 'Pica nuttalli',
+    description: 'RAID and NAS capacity calculator: usable space, fault tolerance, rebuild time and cost per TB for RAID, ZFS, SHR and Unraid.',
+    status: 'beta',
+    href: '/tools/yellowbilledmagpie'
+  },
+  {
     slug: 'canadajay',
     name: 'Canada Jay',
     latin: 'Perisoreus canadensis',

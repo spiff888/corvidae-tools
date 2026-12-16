@@ -1,0 +1,718 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Footer from '../../components/Footer.astro';
+---
+
+<Layout title="Yellow-billed Magpie — RAID & NAS capacity calculator — corvidae.tools" description="Work out usable space, fault tolerance, rebuild time and cost for RAID, ZFS, Synology SHR and Unraid, with mixed drive sizes and hot spares. Runs in your browser.">
+  <a href="/" class="back-link">&larr; corvidae.tools</a>
+
+  <div style="display: flex; align-items: center; gap: 40px; flex-wrap: wrap; margin-bottom: 8px;">
+    <div style="flex: 1; min-width: 260px;">
+      <div style="display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px;">
+        <h1 style="font-size: 32px; margin: 0;">Yellow-billed Magpie</h1>
+        <span style="font-family: var(--font-mono); font-style: italic; font-size: 14px; color: var(--text-faint);">Pica nuttalli</span>
+      </div>
+      <p class="tagline" style="margin-top: 8px; margin-bottom: 0;">Plan a NAS or a homelab pool: usable space, how many failures it survives, how long a rebuild takes, and what a terabyte costs, for RAID, ZFS, Synology SHR and Unraid.</p>
+    </div>
+    <img src="/yellow-billed-magpie-mark.webp" alt="" width="220" height="239" style="width: 220px; height: auto; flex-shrink: 0;" />
+  </div>
+
+  <p class="notice" style="margin-top: 24px;">
+    <strong>RAID is not a backup.</strong> It keeps a pool running when a drive dies. It does not protect against deleted files, ransomware, a bad controller or a fire. These are estimates: real usable space depends on the file system, block size and the vendor's own overhead, so check the final numbers in your NAS or storage tool before you buy.
+  </p>
+
+  <!-- Drives -->
+  <section class="section">
+    <h2>Drives</h2>
+    <p class="hint">One row per drive size. Sizes are decimal terabytes, the way drives are sold. Add a second row to mix sizes. Price is optional: fill it in on every row to see the cost per usable terabyte.</p>
+
+    <div id="drive-list"></div>
+
+    <div class="row" style="margin-top: 16px; margin-bottom: 0;">
+      <button type="button" id="drive-add" class="btn-primary">+ Add drive size</button>
+      <div>
+        <label for="spares">Hot spares</label>
+        <select id="spares" class="field">
+          <option value="0" selected>None</option>
+          <option value="1">1 spare</option>
+          <option value="2">2 spares</option>
+          <option value="3">3 spares</option>
+          <option value="4">4 spares</option>
+        </select>
+      </div>
+    </div>
+    <p class="hint" style="margin: 12px 0 0;">A hot spare sits idle until a drive fails, so it adds no space. The spares come out of the drives above, largest first, because a spare has to be able to replace any drive.</p>
+  </section>
+
+  <!-- Layout -->
+  <section class="section">
+    <h2>Layout</h2>
+    <div class="row">
+      <div class="wide">
+        <label for="layout">RAID level or pool type</label>
+        <select id="layout" class="field"></select>
+      </div>
+      <div id="groups-wrap" style="display: none;">
+        <label for="groups">Number of groups</label>
+        <input type="number" id="groups" class="field" min="2" max="8" value="2" style="width: 110px;" />
+      </div>
+      <div>
+        <label for="fill">Keep under (% full)</label>
+        <input type="number" id="fill" class="field" min="50" max="100" value="80" style="width: 110px;" />
+      </div>
+    </div>
+    <p id="blurb" class="hint" style="margin: -8px 0 0;"></p>
+
+    <details class="more">
+      <summary>Speed and rebuild assumptions</summary>
+      <div class="row" style="margin-top: 16px;">
+        <div class="wide">
+          <label for="drive-type">Drive type (random IOPS per drive)</label>
+          <select id="drive-type" class="field">
+            <option value="75">5,400 rpm hard drive (about 75)</option>
+            <option value="100" selected>7,200 rpm hard drive (about 100)</option>
+            <option value="30000">SATA SSD (about 30,000)</option>
+            <option value="100000">NVMe SSD (about 100,000)</option>
+          </select>
+        </div>
+        <div>
+          <label for="rebuild-speed">Rebuild speed (MB/s)</label>
+          <input type="number" id="rebuild-speed" class="field" min="10" max="2000" value="100" style="width: 110px;" />
+        </div>
+        <div class="wide">
+          <label for="ure">Unreadable-sector rate (from the drive's datasheet)</label>
+          <select id="ure" class="field">
+            <option value="1e14">1 per 10^14 bits (many desktop drives)</option>
+            <option value="1e15" selected>1 per 10^15 bits (NAS and enterprise drives)</option>
+            <option value="1e16">1 per 10^16 bits (some enterprise drives)</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint" style="margin: 0;">Rebuild speed is what the array really sustains while it is still serving files, which is often well under a drive's top speed. The unreadable-sector figure is a datasheet worst case: real drives usually do better, and regular scrubs catch bad sectors before a rebuild needs them.</p>
+    </details>
+  </section>
+
+  <!-- Results -->
+  <section class="section">
+    <h2>Results</h2>
+    <div class="results" style="max-width: 640px;">
+      <table>
+        <tbody id="out"></tbody>
+      </table>
+    </div>
+    <div id="notes" role="status"></div>
+  </section>
+
+  <!-- Compare -->
+  <section class="section">
+    <h2>Compare layouts</h2>
+    <p class="hint">The same drives under every layout that fits them. Choose a name to see its full results above.</p>
+    <div class="results compare-wrap">
+      <table class="compare">
+        <thead>
+          <tr>
+            <th scope="col">Layout</th>
+            <th scope="col">Usable</th>
+            <th scope="col">Efficiency</th>
+            <th scope="col">Survives</th>
+            <th scope="col" id="cmp-cost-head" hidden>Per usable TB</th>
+          </tr>
+        </thead>
+        <tbody id="compare"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" style="margin-top: 0;">
+    <button type="button" id="csv" class="btn-secondary">Download CSV</button>
+  </section>
+
+  <template id="drive-tpl">
+    <div class="drv">
+      <div class="drv-grid">
+        <label class="f"><span>How many</span><input type="number" class="field" data-f="count" min="1" max="60" value="4" /></label>
+        <label class="f"><span>Size (TB)</span><input type="number" class="field" data-f="size" min="0.1" max="100" step="0.5" value="8" /></label>
+        <label class="f"><span>Price each ($, optional)</span><input type="number" class="field" data-f="price" min="0" max="100000" step="1" placeholder="" /></label>
+        <button type="button" class="icon-btn" data-f="remove" aria-label="Remove this drive size">&times;</button>
+      </div>
+    </div>
+  </template>
+
+  <Footer />
+</Layout>
+
+<style>
+  .section {
+    margin: 40px 0;
+  }
+  h2 {
+    font-size: 20px;
+    margin: 0 0 6px;
+  }
+  .hint {
+    margin: 0 0 20px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-dim);
+    max-width: 640px;
+  }
+  .notice {
+    margin: 0 0 20px;
+    padding: 12px 16px;
+    max-width: 640px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    border: 1px solid var(--warn);
+    border-radius: 8px;
+  }
+  .row {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    margin-bottom: 24px;
+  }
+  label {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+  .field {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    max-width: 100%;
+    height: 40px;
+  }
+  /* long dropdown labels must shrink to the screen instead of widening the page */
+  .wide {
+    flex: 1 1 260px;
+    max-width: 420px;
+    min-width: 0;
+  }
+  .wide .field {
+    width: 100%;
+  }
+  .field:focus-visible,
+  .icon-btn:focus-visible,
+  .btn-primary:focus-visible,
+  .btn-secondary:focus-visible,
+  .pick:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .btn-primary {
+    background: var(--accent);
+    border: none;
+    color: var(--on-accent);
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .btn-secondary {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  /* One card per drive size. The fields wrap on their own, so no phone-specific layout is needed. */
+  #drive-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .drv {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    max-width: 640px;
+  }
+  .drv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 12px;
+    align-items: end;
+  }
+  .f {
+    margin: 0;
+    min-width: 0;
+  }
+  .f span {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+  }
+  .f .field {
+    width: 100%;
+  }
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+    justify-self: end;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-dim);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .icon-btn:hover {
+    color: var(--text);
+    border-color: var(--text-faint);
+  }
+  .more {
+    margin-top: 24px;
+    max-width: 900px;
+  }
+  .more summary {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+
+  .results {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 14px;
+  }
+  tbody :global(tr) {
+    border-bottom: 1px solid var(--border);
+  }
+  tbody :global(tr:last-child) {
+    border-bottom: none;
+  }
+  tbody :global(td) {
+    padding: 14px 20px;
+    vertical-align: top;
+  }
+  #out :global(td:first-child) {
+    color: var(--text-faint);
+  }
+  #out :global(td:last-child) {
+    color: var(--text);
+    text-align: right;
+    font-weight: 700;
+  }
+  #out :global(td.over) {
+    color: var(--warn);
+  }
+  #notes {
+    max-width: 640px;
+  }
+  #notes :global(p) {
+    margin: 12px 0 0;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--warn);
+  }
+  #notes :global(p.fyi) {
+    color: var(--text-dim);
+  }
+
+  /* Compare table scrolls sideways inside its own box on a narrow screen instead of widening the page */
+  .compare-wrap {
+    max-width: 900px;
+    overflow-x: auto;
+  }
+  .compare {
+    min-width: 560px;
+  }
+  .compare th {
+    padding: 12px 16px;
+    text-align: left;
+    font-weight: 400;
+    font-size: 12px;
+    color: var(--text-faint);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  #compare :global(td) {
+    padding: 12px 16px;
+    color: var(--text-muted);
+  }
+  #compare :global(tr.current td) {
+    background: var(--bg-card-dashed);
+    color: var(--text);
+  }
+  #compare :global(.pick) {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    color: var(--accent);
+    text-align: left;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  #compare :global(.best) {
+    color: var(--text);
+    font-weight: 700;
+  }
+</style>
+
+<script>
+  import { LAYOUTS, evaluate, isZfs, layoutInfo, randomWriteIops, rebuildHours, splitSpares, tbToTib, unreadableChance, zfsSlopTb } from '../../lib/raid';
+  import type { LayoutId, Result } from '../../lib/raid';
+  import { csvLine, downloadFile, todayStamp } from '../../lib/exportHelpers';
+
+  interface Fields {
+    count: HTMLInputElement;
+    size: HTMLInputElement;
+    price: HTMLInputElement;
+  }
+  interface Row {
+    el: HTMLElement;
+    f: Fields;
+  }
+
+  const driveList = document.getElementById('drive-list') as HTMLDivElement;
+  const tpl = document.getElementById('drive-tpl') as HTMLTemplateElement;
+  const sparesSelect = document.getElementById('spares') as HTMLSelectElement;
+  const layoutSelect = document.getElementById('layout') as HTMLSelectElement;
+  const groupsWrap = document.getElementById('groups-wrap') as HTMLDivElement;
+  const groupsInput = document.getElementById('groups') as HTMLInputElement;
+  const fillInput = document.getElementById('fill') as HTMLInputElement;
+  const blurbEl = document.getElementById('blurb') as HTMLParagraphElement;
+  const driveType = document.getElementById('drive-type') as HTMLSelectElement;
+  const rebuildSpeed = document.getElementById('rebuild-speed') as HTMLInputElement;
+  const ureSelect = document.getElementById('ure') as HTMLSelectElement;
+  const outBody = document.getElementById('out') as HTMLTableSectionElement;
+  const notesEl = document.getElementById('notes') as HTMLDivElement;
+  const compareBody = document.getElementById('compare') as HTMLTableSectionElement;
+  const costHead = document.getElementById('cmp-cost-head') as HTMLTableCellElement;
+
+  const rows: Row[] = [];
+  let lastRows: [string, string][] = [];
+  let lastCompare: string[][] = [];
+  let lastDrives = '';
+
+  function clamp(n: number, lo: number, hi: number) {
+    return Math.min(hi, Math.max(lo, n));
+  }
+  function readNum(el: HTMLInputElement, lo: number, hi: number, fallback: number) {
+    const v = Number(el.value);
+    return el.value.trim() !== '' && Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+  }
+  function fmt(n: number, digits = 2) {
+    return n.toLocaleString('en-US', { maximumFractionDigits: digits });
+  }
+  const tbText = (tb: number) => `${fmt(tb)} TB`;
+  const bothUnits = (tb: number) => `${fmt(tb)} TB (${fmt(tbToTib(tb))} TiB)`;
+  const money = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: n < 100 ? 2 : 0 })}`;
+  const pct = (n: number) => `${fmt(n * 100, 1)}%`;
+
+  /** "4 × 8 TB, 2 × 4 TB" from a list of sizes. */
+  function describe(sizes: number[]) {
+    const counts = new Map<number, number>();
+    for (const s of sizes) counts.set(s, (counts.get(s) ?? 0) + 1);
+    return [...counts.entries()]
+      .sort((a, b) => b[0] - a[0])
+      .map(([size, c]) => `${c} × ${fmt(size)} TB`)
+      .join(', ');
+  }
+
+  function hoursText(h: number) {
+    if (h < 1) return `${fmt(h * 60, 0)} minutes`;
+    if (h < 48) return `about ${fmt(h, 1)} hours`;
+    return `about ${fmt(h / 24, 1)} days`;
+  }
+
+  function survivesText(r: Result, id: LayoutId) {
+    if (r.failuresWorst === 0) return 'None';
+    if (r.failuresBest > r.failuresWorst) {
+      const grouped = id === 'raid50' || id === 'raid60';
+      return `${r.failuresWorst} guaranteed, up to ${r.failuresBest} ${grouped ? '(one or two per group)' : '(if they are in different mirrors)'}`.replace('one or two per group', r.failuresWorst === 1 ? 'one per group' : 'two per group');
+    }
+    return `Any ${r.failuresWorst} drive${r.failuresWorst === 1 ? '' : 's'}`;
+  }
+
+  function addRow(init: { count?: number; size?: number; price?: number } = {}) {
+    const el = (tpl.content.firstElementChild as HTMLElement).cloneNode(true) as HTMLElement;
+    const q = <T extends HTMLElement>(k: string) => el.querySelector(`[data-f="${k}"]`) as T;
+    const f: Fields = { count: q('count'), size: q('size'), price: q('price') };
+    if (init.count !== undefined) f.count.value = String(init.count);
+    if (init.size !== undefined) f.size.value = String(init.size);
+    if (init.price !== undefined) f.price.value = String(init.price);
+    const row: Row = { el, f };
+    [f.count, f.size, f.price].forEach((i) => i.addEventListener('input', update));
+    q<HTMLButtonElement>('remove').addEventListener('click', () => {
+      rows.splice(rows.indexOf(row), 1);
+      el.remove();
+      update();
+    });
+    rows.push(row);
+    driveList.appendChild(el);
+    return row;
+  }
+
+  // Fill the layout list, grouped the way the picker reads best.
+  (() => {
+    const groups = new Map<string, HTMLOptGroupElement>();
+    for (const l of LAYOUTS) {
+      let g = groups.get(l.group);
+      if (!g) {
+        g = document.createElement('optgroup');
+        g.label = l.group;
+        groups.set(l.group, g);
+        layoutSelect.appendChild(g);
+      }
+      const o = document.createElement('option');
+      o.value = l.id;
+      o.textContent = l.label;
+      g.appendChild(o);
+    }
+    layoutSelect.value = 'raid5';
+  })();
+
+  function fillRows(body: HTMLTableSectionElement, data: [string, string, boolean?][]) {
+    body.textContent = '';
+    for (const [label, value, over] of data) {
+      const tr = document.createElement('tr');
+      const a = document.createElement('td');
+      a.textContent = label;
+      const b = document.createElement('td');
+      b.textContent = value;
+      if (over) b.className = 'over';
+      tr.append(a, b);
+      body.appendChild(tr);
+    }
+  }
+
+  function addNote(text: string, fyi = false) {
+    const p = document.createElement('p');
+    p.textContent = text;
+    if (fyi) p.className = 'fyi';
+    notesEl.appendChild(p);
+  }
+
+  function update() {
+    const id = layoutSelect.value as LayoutId;
+    const info = layoutInfo(id);
+    groupsWrap.style.display = info.groups ? '' : 'none';
+    blurbEl.textContent = info.blurb;
+
+    // Read the drive rows. A row with no valid size is ignored, so a half-typed row never breaks the page.
+    const all: number[] = [];
+    let costKnown = rows.length > 0;
+    let totalCost = 0;
+    for (const r of rows) {
+      const count = Math.floor(readNum(r.f.count, 1, 60, 0));
+      const size = readNum(r.f.size, 0.1, 100, 0);
+      if (count < 1 || size <= 0 || r.f.size.value.trim() === '') continue;
+      for (let i = 0; i < count; i++) all.push(Math.round(size * 1000) / 1000);
+      const price = r.f.price.value.trim() === '' ? NaN : Number(r.f.price.value);
+      if (Number.isFinite(price) && price >= 0 && r.f.price.value.trim() !== '') totalCost += price * count;
+      else costKnown = false;
+    }
+    if (all.length > 200) all.length = 200;
+
+    const spares = Math.min(Number(sparesSelect.value) || 0, Math.max(0, all.length - 1));
+    const { pool, spare } = splitSpares(all, spares);
+    const groups = Math.floor(readNum(groupsInput, 2, 8, 2));
+    const fill = readNum(fillInput, 50, 100, 80) / 100;
+    const iops = Number(driveType.value) || 100;
+    const mbps = readNum(rebuildSpeed, 10, 2000, 100);
+    const bitsPerError = Number(ureSelect.value) || 1e15;
+
+    notesEl.textContent = '';
+    lastDrives = all.length ? describe(all) : '';
+
+    const res = evaluate(id, pool, groups);
+    const out: [string, string, boolean?][] = [];
+
+    if (all.length === 0) {
+      fillRows(outBody, [['Drives', 'Add a drive size above']]);
+      lastRows = [];
+      updateCompare(pool, groups, id, costKnown, totalCost, spare.length);
+      return;
+    }
+
+    out.push(['Drives in the pool', describe(pool)]);
+    if (spare.length) out.push(['Hot spare', describe(spare)]);
+    out.push(['Raw capacity', bothUnits(res.rawTb || pool.reduce((s, v) => s + v, 0))]);
+
+    if (!res.ok) {
+      fillRows(outBody, out);
+      lastRows = out.map(([a, b]) => [a, b]);
+      addNote(res.problem ?? 'That layout does not fit these drives.');
+      updateCompare(pool, groups, id, costKnown, totalCost, spare.length);
+      return;
+    }
+
+    let usable = res.usableTb;
+    out.push(['Usable capacity', bothUnits(usable)]);
+    if (isZfs(id)) {
+      const slop = zfsSlopTb(usable);
+      usable -= slop;
+      out.push(['ZFS slop space held back', bothUnits(slop)]);
+      out.push(['Usable after slop', bothUnits(usable)]);
+    }
+    out.push(['Efficiency', pct(res.rawTb > 0 ? usable / res.rawTb : 0)]);
+    if (res.redundancyTb > 0.005) out.push(['Spent on parity or copies', tbText(res.redundancyTb)]);
+    if (res.mixedWasteTb > 0.005) out.push(['Unused because sizes differ', tbText(res.mixedWasteTb), true]);
+    out.push([`Keep under ${fmt(fill * 100, 0)}% full`, bothUnits(usable * fill)]);
+    out.push(['Drive failures survived', survivesText(res, id)]);
+
+    if (res.writePenalty !== null) {
+      out.push(['Write penalty', `${res.writePenalty}×`]);
+      const w = randomWriteIops(res.drives, iops, res.writePenalty);
+      out.push(['Random-write IOPS (estimate)', `about ${fmt(w, 0)}`]);
+    } else if (isZfs(id)) {
+      out.push(['Write penalty', 'Does not apply to ZFS']);
+    } else {
+      out.push(['Write penalty', 'Does not apply here']);
+    }
+
+    const largest = Math.max(...pool);
+    if (res.rebuild !== 'none') {
+      const hours = rebuildHours(largest, mbps);
+      out.push([`Rebuild of a ${fmt(largest)} TB drive`, hoursText(hours)]);
+      if (res.rebuild === 'single') {
+        const p = unreadableChance(res.rebuildReadTb, bitsPerError);
+        out.push(['Chance of an unreadable sector during a rebuild', `up to ${pct(p)}`, p >= 0.1]);
+        if (p >= 0.1 || hours > 24) {
+          addNote(`While one drive is being rebuilt this layout has no protection left, and with these drives that window is ${hoursText(hours)}. Consider ${id.startsWith('zfs') ? 'raidz2 or mirrors' : 'RAID 6, RAID 10 or a second parity drive'}, run regular scrubs, and keep a tested backup.`);
+        }
+      } else {
+        out.push(['During a rebuild', 'Still protected']);
+      }
+    } else {
+      addNote('There is no redundancy here: if any drive fails, the data on it (or on the whole array) is lost.');
+    }
+
+    if (costKnown) {
+      const total = totalCost;
+      out.push(['Drive cost', money(total)]);
+      if (usable > 0) out.push(['Cost per usable TB', money(total / usable)]);
+    }
+
+    if (res.mixedWasteTb > 0.005 && !['shr', 'shr2', 'unraid1', 'unraid2', 'single'].includes(id)) {
+      addNote('This layout treats every drive as if it were the smallest one, so the extra space on bigger drives is wasted. Synology SHR or Unraid use that space.');
+    }
+    if (id === 'zfs-raidz1' || id === 'zfs-raidz2' || id === 'zfs-raidz3') {
+      addNote('raidz space depends on the block size and sector size you pick, so real usable space can come out a little lower than this ideal figure.', true);
+    }
+    if (id === 'shr' || id === 'shr2') {
+      addNote('SHR is estimated by slicing the drives into layers. Compare the final number with Synology’s own RAID calculator before you buy.', true);
+    }
+    if (id === 'unraid1' || id === 'unraid2') {
+      addNote('In Unraid the parity drive(s) must be the largest. Each data drive is its own file system, so one failure only affects that drive’s files until it is rebuilt.', true);
+    }
+    if (spare.length) {
+      addNote('The spare does not add space. Rebuilds start by themselves when a drive fails, which shortens the time the pool spends unprotected.', true);
+    }
+    if (isZfs(id)) {
+      addNote('ZFS holds back about 1/32 of the pool as slop space, up to 128 GiB on current OpenZFS, so a big pool loses a smaller share.', true);
+    }
+
+    fillRows(outBody, out);
+    lastRows = out.map(([a, b]) => [a, b]);
+    updateCompare(pool, groups, id, costKnown, totalCost, spare.length);
+  }
+
+  function updateCompare(pool: number[], groups: number, current: LayoutId, costKnown: boolean, totalCost: number, spareCount: number) {
+    compareBody.textContent = '';
+    lastCompare = [];
+    costHead.hidden = !costKnown;
+    if (pool.length === 0) return;
+    const evaluated = LAYOUTS.map((l) => ({ l, r: evaluate(l.id, pool, groups) })).filter((x) => x.r.ok);
+    // The "best" usable figure among layouts that survive at least one failure.
+    const protectedUsable = evaluated.filter((x) => x.r.failuresWorst >= 1).map((x) => isZfs(x.l.id) ? x.r.usableTb - zfsSlopTb(x.r.usableTb) : x.r.usableTb);
+    const top = protectedUsable.length ? Math.max(...protectedUsable) : -1;
+    for (const { l, r } of evaluated) {
+      const usable = isZfs(l.id) ? r.usableTb - zfsSlopTb(r.usableTb) : r.usableTb;
+      const tr = document.createElement('tr');
+      if (l.id === current) tr.className = 'current';
+      const name = document.createElement('td');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pick';
+      btn.textContent = l.label;
+      if (l.id === current) btn.setAttribute('aria-current', 'true');
+      btn.addEventListener('click', () => {
+        layoutSelect.value = l.id;
+        update();
+        (document.getElementById('out') as HTMLElement).scrollIntoView({ block: 'center' });
+      });
+      name.appendChild(btn);
+      const u = document.createElement('td');
+      u.textContent = `${fmt(usable)} TB`;
+      if (r.failuresWorst >= 1 && Math.abs(usable - top) < 1e-9) u.className = 'best';
+      const e = document.createElement('td');
+      e.textContent = pct(r.rawTb > 0 ? usable / r.rawTb : 0);
+      const s = document.createElement('td');
+      s.textContent = r.failuresWorst === 0 ? 'None' : r.failuresBest > r.failuresWorst ? `${r.failuresWorst} (up to ${r.failuresBest})` : String(r.failuresWorst);
+      tr.append(name, u, e, s);
+      const cells = [l.label, `${fmt(usable)} TB`, pct(r.rawTb > 0 ? usable / r.rawTb : 0), s.textContent];
+      if (costKnown) {
+        const c = document.createElement('td');
+        c.textContent = usable > 0 ? money(totalCost / usable) : '';
+        tr.appendChild(c);
+        cells.push(c.textContent);
+      }
+      compareBody.appendChild(tr);
+      lastCompare.push(cells);
+    }
+    void spareCount;
+  }
+
+  [sparesSelect, layoutSelect, groupsInput, fillInput, driveType, rebuildSpeed, ureSelect].forEach((el) => {
+    el.addEventListener('input', update);
+    el.addEventListener('change', update);
+  });
+
+  (document.getElementById('drive-add') as HTMLButtonElement).addEventListener('click', () => {
+    const row = addRow({ count: 1, size: 8 });
+    update();
+    row.f.count.focus();
+  });
+
+  (document.getElementById('csv') as HTMLButtonElement).addEventListener('click', () => {
+    const lines: string[] = [];
+    lines.push(csvLine(['Yellow-billed Magpie capacity estimate', todayStamp()]));
+    lines.push(csvLine(['Layout', layoutInfo(layoutSelect.value as LayoutId).label]));
+    lines.push(csvLine(['Drives', lastDrives]));
+    lines.push('');
+    lines.push(csvLine(['Result', 'Value']));
+    for (const [a, b] of lastRows) lines.push(csvLine([a, b]));
+    if (lastCompare.length) {
+      lines.push('');
+      lines.push(csvLine(['Compare layouts']));
+      lines.push(csvLine(['Layout', 'Usable', 'Efficiency', 'Survives', ...(lastCompare[0].length > 4 ? ['Per usable TB'] : [])]));
+      for (const c of lastCompare) lines.push(csvLine(c));
+    }
+    lines.push('');
+    lines.push(csvLine(['Estimate only. RAID is not a backup. Check final numbers with your NAS or storage vendor.']));
+    downloadFile(lines.join('\n') + '\n', 'raid-capacity.csv', 'text/csv');
+  });
+
+  addRow({ count: 4, size: 8 });
+  update();
+</script>
