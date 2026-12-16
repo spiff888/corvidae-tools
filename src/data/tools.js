@@ -7,7 +7,7 @@ export const tools = [
     latin: 'Coloeus monedula',
     description: 'JPEG, PNG and WebP conversion with resizing and smaller PNGs, plus iPhone HEIC photos, in batches. Runs entirely in your browser.',
     status: 'live',
-    badge: 'Updated',
+    //badge: 'Updated',
     href: '/tools/jackdaw'
   },
   {
@@ -39,7 +39,7 @@ export const tools = [
     latin: 'Corvus frugilegus',
     description: 'IPv4 and IPv6 subnet calculator.',
     status: 'live',
-    badge: 'Updated',
+    //badge: 'Updated',
     href: '/tools/rook'
   },
   {
@@ -63,7 +63,7 @@ export const tools = [
     name: 'Eurasian Jay',
     latin: 'Garrulus glandarius',
     description: 'Pull the text out of a screenshot or photo (OCR). Runs entirely in your browser.',
-    status: 'beta',
+    status: 'live',
     href: '/tools/eurasianjay'
   },
   {
@@ -71,7 +71,7 @@ export const tools = [
     name: 'Green Jay',
     latin: 'Cyanocorax yncas',
     description: 'Camera storage and bandwidth calculator: drives, RAID, retention days and network load.',
-    status: 'beta',
+    status: 'live',
     href: '/tools/greenjay'
   },
   {
@@ -95,7 +95,7 @@ export const tools = [
     name: 'Scrub Jay',
     latin: 'Aphelocoma californica',
     description: 'Redact screenshots and photos: cover up passwords, names and faces with a solid box, pixelate or blur, then save a clean copy.',
-    status: 'beta',
+    status: 'live',
     href: '/tools/scrubjay'
   }
 ];
