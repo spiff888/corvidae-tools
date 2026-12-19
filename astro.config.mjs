@@ -1,11 +1,20 @@
 import { defineConfig } from 'astro/config';
 import AstroPWA from '@vite-pwa/astro';
+import sitemap from '@astrojs/sitemap';
 
 export default defineConfig({
   site: 'https://corvidae.tools',
   output: 'static',
   build: { format: 'file' },
   integrations: [
+    // build.format is 'file', so pages are written as tools/rook.html, but Cloudflare serves them at /tools/rook.
+    // List the URLs people (and Google) actually use, not the .html ones that redirect.
+    sitemap({
+      serialize(item) {
+        item.url = item.url.replace(/\/index\.html$/, '/').replace(/\.html$/, '');
+        return item;
+      }
+    }),
     AstroPWA({
       registerType: 'autoUpdate',
       injectRegister: 'script',
